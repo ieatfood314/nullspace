@@ -13,7 +13,7 @@ url='https://github.com/ieatfood314/nullspace'
 license=('MIT')
 depends=('python' 'python-pyqt6' 'python-pyqt6-webengine' 'qt6-svg'
          'qt6-imageformats' 'spectacle' 'libnotify' 'python-gobject'
-         'at-spi2-core' 'layer-shell-qt'
+         'at-spi2-core' 'layer-shell-qt' 'tesseract' 'tesseract-data-eng' 'tesseract-data-fra'
          # the dictation engine (Squelch's)
          'python-evdev' 'python-numpy' 'ydotool' 'wl-clipboard' 'pipewire'
          'vulkan-icd-loader' 'playerctl' 'polkit' 'qt6-tools' 'wireplumber'

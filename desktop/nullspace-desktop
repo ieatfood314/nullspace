@@ -303,6 +303,40 @@ def to_webp(png):
     return bytes(buf.data())
 
 
+def ocr_text(png):
+    """Text in the picture, read locally. Accessibility often exposes only a
+    browser's controls, not the page itself (Teams posts, for example)."""
+    if not png or shutil.which("tesseract") is None:
+        return ""
+    try:
+        env = dict(os.environ, OMP_THREAD_LIMIT="1")
+        r = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng+fra"], input=png,
+                           capture_output=True, timeout=8, env=env)
+        if r.returncode == 0:
+            return r.stdout.decode("utf-8", "replace").strip()
+        log("OCR:", r.stderr.decode("utf-8", "replace").strip()[:300])
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log("OCR:", e)
+    return ""
+
+
+def combined_screen_text(ocr, accessible):
+    """OCR first: the hub gives the filer the start of this text. Add only
+    accessibility lines OCR didn't already find, within the phone's limit."""
+    ocr, accessible = ocr.strip(), accessible.strip()
+    if not ocr:
+        return accessible[:TEXT_MAX]
+    seen = {re.sub(r"\s+", " ", line).strip().casefold()
+            for line in ocr.splitlines() if line.strip()}
+    extra = []
+    for line in accessible.splitlines():
+        key = re.sub(r"\s+", " ", line).strip().casefold()
+        if key and key not in seen:
+            seen.add(key)
+            extra.append(line.strip())
+    return "\n".join([ocr, *extra])[:TEXT_MAX]
+
+
 def a11y_bus_check():
     """Raise unless the accessibility bus takes connections: libatspi
     aborts the whole process when it can't reach it. Same as Squelch's."""
@@ -1268,7 +1302,8 @@ class App(QObject):
                 reader.start()
                 png = take_shot()
                 reader.join(3)
-                app_name, text = got.get("t", ("", ""))
+                app_name, accessible = got.get("t", ("", ""))
+                text = combined_screen_text(ocr_text(png), accessible) if png else accessible
                 shot = {"uid": secrets.token_hex(8), "png": png, "webp": to_webp(png) if png else None,
                         "app": app_name, "text": text, "at": int(time.time())}
                 if png is None and not text:
