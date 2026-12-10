@@ -68,7 +68,7 @@ GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 # The phone's accent swatches (Prefs.ACCENTS), so both can match.
 ACCENTS = ["#3D9BFF", "#D71921", "#FF6A3D", "#F2C230", "#3DDC84", "#8B7CFF", "#FFFFFF"]
-DEFAULTS = {"hub": "", "accent": ACCENTS[0], "reminders": True}
+DEFAULTS = {"hub": "", "accent": ACCENTS[0], "reminders": True, "transparency": False}
 
 SYNC_EVERY_S = 60
 CARD_S = 4.0          # how long the card waits for a hold
@@ -666,6 +666,23 @@ class Window(QWidget):
         self.stack.addWidget(self.view)
         self.sview = None
         self.url = None
+        self.apply_transparency()
+        self.settings_view()
+
+    def apply_transparency(self):
+        """Earthrise's translucent black, only in this desktop window. The shared
+        page stays opaque on the phone and in browsers; KWin supplies any blur."""
+        on = bool(config()["transparency"])
+        for widget in [self, self.view, *([self.sview] if self.sview is not None else [])]:
+            widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, on)
+            widget.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, on)
+            widget.setStyleSheet("background: transparent;" if on else "")
+        bg = "rgba(0, 0, 0, 0.4)" if on else "#000000"
+        for view in [self.view, *([self.sview] if self.sview is not None else [])]:
+            view.page().setBackgroundColor(QColor(0, 0, 0, 0) if on else QColor("#000000"))
+            view.page().runJavaScript(
+                f"document.documentElement.style.setProperty('--bg', {json.dumps(bg)})")
+        self.update()
 
     def settings_view(self):
         if self.sview is None:
@@ -683,9 +700,11 @@ class Window(QWidget):
             script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
             page.scripts().insert(script)
             v.setPage(page)
-            v.setHtml(SETTINGS_HTML.read_text(), QUrl.fromLocalFile(str(WEB_DIR) + "/"))
+            v.loadFinished.connect(lambda _ok: self.apply_transparency())
             self.stack.addWidget(v)
             self.sview = v
+            self.apply_transparency()
+            v.setHtml(SETTINGS_HTML.read_text(), QUrl.fromLocalFile(str(WEB_DIR) + "/"))
         return self.sview
 
     def open(self, settings=False):
@@ -697,6 +716,7 @@ class Window(QWidget):
         if settings:
             v = self.settings_view()
             self.stack.setCurrentWidget(v)
+            self.apply_transparency()
             self.bridge.refresh()
             v.page().runJavaScript("window.nsShown && nsShown()")
             v.setFocus()
@@ -708,6 +728,7 @@ class Window(QWidget):
     def show_tasks(self):
         self.bridge.stop_learning()
         self.stack.setCurrentWidget(self.view)
+        self.apply_transparency()
         self.view.setFocus()
 
     def on_link(self, what):
@@ -723,6 +744,7 @@ class Window(QWidget):
         if ok:
             self.view.page().runJavaScript("window.nullspaceDesktop && nullspaceDesktop()")
             self.paint_accent()
+            self.apply_transparency()
         else:   # the hub may still be starting: try again while the window shows
             QTimer.singleShot(3000, lambda: self.isVisible() and self.view.reload())
 
@@ -976,7 +998,7 @@ class Bridge(QObject):
         else:
             hub_status = ago(hub.last_ok) if hub.last_ok else "Not yet"
         s = {"accent": c["accent"], "accents": ACCENTS, "hub": c["hub"], "hubStatus": hub_status,
-             "reminders": bool(c["reminders"]),
+             "reminders": bool(c["reminders"]), "transparency": bool(c["transparency"]),
              "ai": {**a, "on": ai_on(a), "name": ai_name(a), "hasKey": ai_key_set(),
                     "checking": "check" in self.busy, "error": self.notes.get("ai", "")},
              "dictation": None}
@@ -1095,6 +1117,9 @@ class Bridge(QObject):
 
     def do_reminders(self, v):
         self.set_config(reminders=bool(v))
+
+    def do_transparency(self, v):
+        self.set_config(transparency=bool(v))
 
     def do_hub(self, v):
         self.set_config(hub=str(v or "").strip())
@@ -1360,6 +1385,7 @@ class App(QObject):
                 w.url = hub_url()
                 w.view.load(QUrl(w.url + "/"))
             w.paint_accent()
+            w.apply_transparency()
         self.hub.wake.set()
 
     def on_tray(self, reason):

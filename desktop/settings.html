@@ -234,6 +234,8 @@ function drawRows() {
   out.push(aiRow());
   out.push(onOff("Reminders", S.reminders, "Shows your reminders on this computer. The phone still rings.",
     (v) => call("reminders", v)));
+  out.push(onOff("Window transparency", S.transparency, "Lets the desktop show through this window, with blur when your desktop provides it.",
+    (v) => call("transparency", v)));
   out.push(accentRow());
   out.push(hubRow());
   if (d) {
