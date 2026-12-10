@@ -56,6 +56,7 @@ HUB_ENV = CONFIG_DIR / "hub.env"        # the local hub's settings (its AI key)
 LLM_KEY = CONFIG_DIR / "llm.key"
 STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "nullspace"
 WEB_DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "nullspace" / "web"
+OCR_DATA = WEB_DATA.parent / "tessdata"
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
 SOCKET = os.path.join(RUNTIME, f"nullspace-{os.getuid()}")
 CARD_FILE = SOCKET + "-card"            # squelch-ptt reads it: a hold now is a note about this shot
@@ -75,6 +76,35 @@ NOTE_MAX_S = 16 * 60  # a note longer than Squelch's stuck-key ceiling never end
 SHOT_W = 1280         # screenshots are scaled down to this width
 SHOT_QUALITY = 72
 TEXT_MAX = 12000      # the phone's screen_text limit
+OCR_MODEL_URL = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/{}.traineddata"
+# Tesseract's available models, and BCP-47's primary language subtags to them.
+OCR_CODES = set("""afr amh ara asm aze aze_cyrl bel ben bod bos bre bul cat ceb ces chi_sim
+chi_sim_vert chi_tra chi_tra_vert chr cos cym dan dan_frak deu deu_frak div dzo ell eng enm epo
+equ est eus fao fas fil fin fra frk frm fry gla gle glg grc guj hat heb hin hrv hun hye iku ind
+isl ita ita_old jav jpn jpn_vert kan kat kat_old kaz khm kir kmr kor kor_vert lao lat lav lit ltz
+mal mar mkd mlt mon mri msa mya nep nld nor oci ori osd pan pol por pus que ron rus san sin slk
+slk_frak slv snd spa spa_old sqi srp srp_latn sun swa swe syr tam tat tel tgk tgl tha tir ton tur
+uig ukr urd uzb uzb_cyrl vie yid yor""".split())
+OCR_LANGUAGES = {
+    "af": "afr", "am": "amh", "ar": "ara", "as": "asm", "az": "aze", "be": "bel",
+    "bg": "bul", "bn": "ben", "bo": "bod", "br": "bre", "bs": "bos", "ca": "cat",
+    "co": "cos", "cs": "ces", "cy": "cym", "da": "dan", "de": "deu", "dv": "div",
+    "dz": "dzo", "el": "ell", "en": "eng", "eo": "epo", "es": "spa", "et": "est",
+    "eu": "eus", "fa": "fas", "fi": "fin", "fo": "fao", "fr": "fra", "fy": "fry",
+    "ga": "gle", "gd": "gla", "gl": "glg", "gu": "guj", "he": "heb", "hi": "hin",
+    "hr": "hrv", "ht": "hat", "hu": "hun", "hy": "hye", "id": "ind", "is": "isl",
+    "it": "ita", "iu": "iku", "ja": "jpn", "jv": "jav", "ka": "kat", "kk": "kaz",
+    "km": "khm", "kn": "kan", "ko": "kor", "ky": "kir", "la": "lat", "lb": "ltz",
+    "lo": "lao", "lt": "lit", "lv": "lav", "mi": "mri", "mk": "mkd", "ml": "mal",
+    "mn": "mon", "mr": "mar", "ms": "msa", "mt": "mlt", "my": "mya", "ne": "nep",
+    "nl": "nld", "no": "nor", "oc": "oci", "or": "ori", "pa": "pan", "pl": "pol",
+    "ps": "pus", "pt": "por", "qu": "que", "ro": "ron", "ru": "rus", "sa": "san",
+    "sd": "snd", "si": "sin", "sk": "slk", "sl": "slv", "sq": "sqi", "sr": "srp",
+    "su": "sun", "sv": "swe", "sw": "swa", "ta": "tam", "te": "tel", "tg": "tgk",
+    "th": "tha", "ti": "tir", "tl": "tgl", "to": "ton", "tr": "tur", "tt": "tat",
+    "ug": "uig", "uk": "ukr", "ur": "urd", "uz": "uzb", "vi": "vie", "yi": "yid",
+    "yo": "yor",
+}
 REMIND_LATE_S = 15 * 60   # a reminder this late is skipped (the computer was off)
 
 HERE = Path(__file__).resolve().parent
@@ -303,14 +333,98 @@ def to_webp(png):
     return bytes(buf.data())
 
 
-def ocr_text(png):
-    """Text in the picture, read locally. Accessibility often exposes only a
-    browser's controls, not the page itself (Teams posts, for example)."""
+def selected_language():
+    sq = squelch()
+    if sq is not None:
+        return str(sq.read_filters().get("language") or "auto")
+    return "auto"
+
+
+def ocr_model(language):
+    """The Tesseract model for a BCP-47 tag, or None if Tesseract doesn't have one."""
+    tag = (language or "auto").strip().replace("_", "-")
+    if tag.lower() in ("", "auto"):
+        tag = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
+               or os.environ.get("LANG") or "en").split(".")[0].replace("_", "-")
+    parts = tag.lower().split("-")
+    primary = parts[0]
+    if primary in ("c", "posix"):
+        primary = "en"
+    if primary == "zh":
+        traditional = "hant" in parts or any(p in ("tw", "hk", "mo") for p in parts[1:])
+        return "chi_tra" if traditional else "chi_sim"
+    if primary in ("nb", "nn", "no"):
+        return "nor"
+    if primary == "sr" and "latn" in parts:
+        return "srp_latn"
+    if primary == "az" and "cyrl" in parts:
+        return "aze_cyrl"
+    if primary == "uz" and "cyrl" in parts:
+        return "uzb_cyrl"
+    model = OCR_LANGUAGES.get(primary, primary)
+    return model if model in OCR_CODES else None
+
+
+def ocr_model_ready(model):
+    if (OCR_DATA / f"{model}.traineddata").is_file():
+        return True
+    try:
+        r = subprocess.run(["tesseract", "--list-langs"], capture_output=True,
+                           text=True, timeout=5)
+        return model in r.stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def ensure_ocr_model(language=None):
+    """Cache the selected model per user; no root or system package needed."""
+    model = ocr_model(language or selected_language())
+    if model is None:
+        raise ValueError(f"Tesseract has no OCR model for {language or selected_language()}")
+    if ocr_model_ready(model):
+        return model
+    if shutil.which("tesseract") is None:
+        raise RuntimeError("Tesseract is not installed")
+    OCR_DATA.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(OCR_MODEL_URL.format(model),
+                                 headers={"User-Agent": "Nullspace-desktop"})
+    fd, tmp = tempfile.mkstemp(prefix=model + ".", suffix=".tmp", dir=OCR_DATA)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r, os.fdopen(fd, "wb") as f:
+            shutil.copyfileobj(r, f)
+        if os.path.getsize(tmp) < 10000:
+            raise ValueError("downloaded OCR model is too small")
+        os.replace(tmp, OCR_DATA / f"{model}.traineddata")
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    log("OCR language installed:", model)
+    return model
+
+
+def prepare_ocr(language=None):
+    try:
+        ensure_ocr_model(language)
+    except Exception as e:
+        log("OCR language:", e)
+
+
+def ocr_text(png, language=None):
+    """Text in the picture, read locally in the selected dictation language.
+    Accessibility often exposes browser controls but not the page itself."""
     if not png or shutil.which("tesseract") is None:
+        return ""
+    model = ocr_model(language or selected_language())
+    if model is None:
         return ""
     try:
         env = dict(os.environ, OMP_THREAD_LIMIT="1")
-        r = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng+fra"], input=png,
+        if (OCR_DATA / f"{model}.traineddata").is_file():
+            env["TESSDATA_PREFIX"] = str(OCR_DATA)
+        r = subprocess.run(["tesseract", "stdin", "stdout", "-l", model], input=png,
                            capture_output=True, timeout=8, env=env)
         if r.returncode == 0:
             return r.stdout.decode("utf-8", "replace").strip()
@@ -899,6 +1013,7 @@ class Bridge(QObject):
             "headroom": sq.read_headroom_gb(), "longest": sq.longest_dictation() if engine == "parakeet" else "",
             "key": sq.trigger_label(), "learning": self.capture is not None and self.capture.active,
             "keyNote": self.notes.get("key", ""),
+            "ocrDownloading": self.busy.get("ocr"), "ocrError": self.notes.get("ocr", ""),
             "insert": sq.read_insertion(), "live": sq.read_live(), "filters": sq.read_filters(),
             "sync": sync, "syncStatus": (ago(state["synced"]) if sync and state.get("synced") else
                                          "Not yet" if sync else "Off"),
@@ -1077,6 +1192,15 @@ class Bridge(QObject):
         if "language" in v:
             f["language"] = sq.normalize_language(v["language"])
         sq.write_filters(f)
+        if "language" in v:
+            self.notes.pop("ocr", None)
+
+            def prepare():
+                try:
+                    ensure_ocr_model(f["language"])
+                except Exception as e:
+                    self.notes["ocr"] = "Screenshot OCR: " + str(e)[:120]
+            self.job("ocr", prepare, "Downloading screenshot OCR")
 
     def do_sync(self, v):
         sq = squelch()
@@ -1179,6 +1303,8 @@ class App(QObject):
         self.fired = load_json(STATE / "fired.json", {})
         self.started = time.time()
         self.taking = False
+        squelch()  # load its helpers on the Qt thread before OCR reads them
+        threading.Thread(target=prepare_ocr, daemon=True).start()
 
         self.tray = QSystemTrayIcon(icon())
         self.tray.setToolTip("Nullspace")

@@ -368,9 +368,11 @@ function languageName(value) {
 function languageRow(d) {
   const now = normalizeLanguage(d.filters.language || "auto");
   const choices = { auto: "Automatic", "en-US": "US English", "en-CA": "Canadian English" };
+  const help = d.ocrError || (d.ocrDownloading ? "Downloading the screenshot OCR language…" :
+    "Whisper and screenshot OCR use this language. Parakeet detects it automatically. Canadian English writes favour and colour. Custom words can fix spelling in any language.");
   const out = row("Language", languageName(now), null,
     { action: open === "language" ? "Done" : "Change", divider: open !== "language",
-      help: "Whisper uses this language. Parakeet detects it automatically. Canadian English writes favour and colour. Custom words can fix spelling in any language.",
+      help,
       onClick: () => toggle("language") });
   if (open !== "language") return out;
   const inner = h("div", { class: "inner" }, h("div", { class: "two" }, Object.entries(choices).map(([k, t]) =>
