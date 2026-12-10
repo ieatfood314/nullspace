@@ -56,7 +56,9 @@ object Capture {
             val bmp = p.bitmap
             p.bitmap = null
             var saved = false
+            var text = p.text
             if (bmp != null) {
+                text = Ocr.combine(Ocr.read(app, bmp), p.text)
                 try {
                     val f = shotFile(app, p.uid)
                     f.parentFile?.mkdirs()
@@ -68,7 +70,7 @@ object Capture {
             }
             val d = JSONObject()
                 .put("type", "screenshot").put("status", "new").put("created_at", System.currentTimeMillis() / 1000)
-                .put("app", p.app).put("screen_text", p.text.take(12000)).put("image", saved).put("device", "phone")
+                .put("app", p.app).put("screen_text", text.take(12000)).put("image", saved).put("device", "phone")
             if (!said.isNullOrBlank()) d.put("text", said).put("voice", true).put("announce", true)
             Store.put("capture", p.uid, d)
             HubSync.soon(app, wait = if (said.isNullOrBlank()) 0 else 20)

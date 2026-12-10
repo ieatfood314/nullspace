@@ -2,6 +2,8 @@
 
 - **sherpa-onnx** (bundled in the APK, with ONNX Runtime): Apache License 2.0,
   https://github.com/k2-fsa/sherpa-onnx
+- **Tesseract4Android** (local screenshot OCR, with Tesseract and Leptonica):
+  Apache License 2.0, https://github.com/adaptech-cz/Tesseract4Android
 - **Inter** font (bundled in the APK and in `web/fonts`): SIL Open Font
   License 1.1, see `third-party-inter-OFL.txt`
 - **Parakeet TDT 0.6B v2 / v3** by NVIDIA (downloaded by the app, not

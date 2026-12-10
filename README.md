@@ -180,14 +180,14 @@ Sharing text or an image to Nullspace from any app saves it too.
   said or typed, the text on screen for a screenshot capture, and the
   titles and times of up to 60 open tasks so a voice note can change one.
   Dictation tidying sends just that dictation. Screenshots themselves are
-  never sent to it. On Linux, accessibility and local OCR read the screen
-  text in your chosen dictation language (or the desktop's language when
-  set to Automatic); the OCR runs on your computer.
+  never sent to it. On Android and Linux, accessibility and local OCR read
+  the screen text in your chosen dictation language (or the device language
+  when set to Automatic); the OCR runs on your device.
 - **Address search** goes to OpenStreetMap's Nominatim, with your rough
   location (rounded to about 1 km) so nearby places come first.
 - **No analytics, no tracking.** The app talks to Groq (or your own AI),
-  Nominatim, Hugging Face (to download a model), and your own hubs if you
-  set them up. Nothing else.
+  Nominatim, Hugging Face (to download a model), GitHub (OCR language
+  models), and your own hubs if you set them up. Nothing else.
 
 ### Share training data (opt in)
 

@@ -14,6 +14,7 @@ class App : Application() {
         Store.init(this)
         Sync.init(this)
         Engine.warm(this)
+        Ocr.prepare(this)
         Sync.soon(this)
         Reminders.channel(this)
         HubSync.schedule(this)

@@ -304,15 +304,16 @@ class SettingsActivity : ComponentActivity() {
     private fun LanguageRow(expanded: Boolean, onToggle: () -> Unit) {
         var tick by remember { mutableIntStateOf(0) }
         @Suppress("UNUSED_EXPRESSION") tick
+        fun select(key: String) { Prefs.language = key; Ocr.prepare(this@SettingsActivity); tick++ }
         SettingRow("Language", Languages.name(Prefs.language), null,
             action = if (expanded) "Done" else "Change", divider = !expanded,
-            help = "Parakeet detects speech automatically. Canadian English writes favour and colour. Custom words can fix spelling in any language.",
+            help = "Dictation and screenshot OCR use this language. OCR models download on Wi-Fi. Parakeet detects speech automatically. Canadian English writes favour and colour; custom words can fix spelling.",
             onClick = onToggle)
         if (!expanded) return
         for ((key, name) in listOf("auto" to "Automatic", "en-US" to "US English", "en-CA" to "Canadian English")) {
             val on = Prefs.language == key
             Row(
-                Modifier.fillMaxWidth().clickable { Prefs.language = key; tick++ }.padding(vertical = 12.dp),
+                Modifier.fillMaxWidth().clickable { select(key) }.padding(vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(8.dp).background(if (on) Accent else Color.Transparent, RoundedCornerShape(4.dp)))
@@ -325,7 +326,7 @@ class SettingsActivity : ComponentActivity() {
         val normalized = Languages.normalize(other)
         InputLine(other, { other = it }, "Another language, like French or fr-CA", "Save",
             enabled = normalized != null && normalized != Prefs.language) {
-            Prefs.language = normalized!!; other = ""; tick++
+            select(normalized!!); other = ""
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
