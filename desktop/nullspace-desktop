@@ -37,7 +37,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import (QBuffer, QByteArray, QFile, QIODevice, QObject, QSize, Qt,
                           QTimer, QUrl, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import (QAction, QColor, QDesktopServices, QGuiApplication,
-                         QIcon, QImage, QPainter, QPixmap)
+                         QIcon, QImage, QKeySequence, QPainter, QPixmap)
 from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (QApplication, QLabel, QMenu, QStackedLayout,
                              QSystemTrayIcon, QVBoxLayout, QWidget)
@@ -653,6 +653,10 @@ class Window(QWidget):
         self.bridge = bridge
         self.setWindowTitle("Nullspace")
         self.setWindowIcon(icon())
+        quit_action = QAction("Quit", self)
+        quit_action.setShortcut(QKeySequence("Ctrl+Q"))
+        quit_action.triggered.connect(QApplication.instance().quit)
+        self.addAction(quit_action)
         self.resize(1100, 820)
         self.stack = QStackedLayout(self)
         self.stack.setContentsMargins(0, 0, 0, 0)
