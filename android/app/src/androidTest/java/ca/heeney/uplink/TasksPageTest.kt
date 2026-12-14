@@ -1,5 +1,6 @@
 package ca.heeney.uplink
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.view.KeyEvent
 import android.view.View
@@ -72,6 +73,21 @@ class TasksPageTest {
         until("upcoming again") { js("document.querySelectorAll('#view h2.group').length") == "4" }
         back()
         until("the app to close") { scenario.state == Lifecycle.State.DESTROYED }
+    }
+
+    @Test fun widgetTapOpensTheTaskSheet() {
+        seed()
+        val intent = Intent(inst.targetContext, MainActivity::class.java)
+            .putExtra(UpcomingWidget.OPEN_UPCOMING, true)
+            .putExtra(UpcomingWidget.OPEN_ITEM, "t-today")
+        scenario = ActivityScenario.launch(intent)
+        until("the widget's task sheet") { js("document.getElementById('sheet').open") == "true" }
+        assertEquals("Essay draft", js("document.querySelector('#sheet textarea[name=title]').value"))
+        assertEquals("true", js("document.querySelector('[data-view=upcoming]').classList.contains('on')"))
+        scenario.recreate()
+        until("the page after recreation") { js("document.querySelectorAll('#views .switch button').length") == "3" }
+        assertEquals("false", js("document.getElementById('sheet').open"))
+        scenario.close()
     }
 
     private fun seed() {

@@ -242,6 +242,7 @@ object Reminders {
             Store.init(ctx)
             rearm(ctx)
             HubSync.schedule(ctx)
+            UpcomingWidget.soon(ctx)
         }
     }
 

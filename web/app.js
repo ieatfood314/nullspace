@@ -922,6 +922,15 @@ if (N) {
   window.nullspaceChanged = () => sync();
 }
 
+// A home-screen widget tap opens the list, or one task's sheet once its records are loaded.
+window.nullspaceOpen = async (id = null) => {
+  await sync();
+  if (sheet.open) sheet.close();
+  ui.tab = "tasks"; ui.list = "upcoming"; ui.showDone = false;
+  saveUi(); render();
+  if (id) editItem(id);
+};
+
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) sync(); }, N ? 5000 : 20000);
 render();

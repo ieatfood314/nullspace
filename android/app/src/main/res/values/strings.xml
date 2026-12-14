@@ -1,3 +1,4 @@
 <resources>
+    <string name="widget_description">Your next tasks and reminders</string>
     <string name="a11y_description">Nullspace reads one key. Hold it to dictate into the field you\'re in, press it to capture the screen, press then hold for a voice note. Speech is turned into text on the phone, and the audio never leaves it unless you turn on sharing.</string>
 </resources>

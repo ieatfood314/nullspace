@@ -12,6 +12,8 @@ class App : Application() {
         super.onCreate()
         Prefs.init(this)
         Store.init(this)
+        Store.changed.listen { UpcomingWidget.soon(this) }
+        UpcomingWidget.soon(this)
         Sync.init(this)
         Engine.warm(this)
         Ocr.prepare(this)

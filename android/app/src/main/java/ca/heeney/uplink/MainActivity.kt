@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -31,6 +32,8 @@ class MainActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val bridgeIo = Executors.newSingleThreadExecutor { r -> Thread(r, "page-hub") }
     private var unlisten: (() -> Unit)? = null
+    private var pageReady = false
+    private var widgetOpened = false
     private var geoAsk: Pair<String, GeolocationPermissions.Callback>? = null
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         val ok = res.values.any { it }
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetOpened = savedInstanceState?.getBoolean("widget_opened") == true
         Store.init(this)
         val loader = WebViewAssetLoader.Builder().addPathHandler("/web/", PageFiles()).build()
         web = WebView(this)
@@ -53,6 +57,17 @@ class MainActivity : ComponentActivity() {
         }
         web.addJavascriptInterface(Bridge(), "NullspaceNative")
         web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (mainPage(url)) pageReady = false
+            }
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                if (mainPage(url)) {
+                    pageReady = true
+                    openFromWidget(intent)
+                }
+            }
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(req.url)
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
@@ -101,7 +116,38 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        widgetOpened = false
+        setIntent(intent)
         handleShare(intent)
+        if (pageReady) openFromWidget(intent)
+    }
+
+    /** A widget tap waits for the bundled page, then selects Upcoming and optionally its task.
+     *  The saved flag keeps a recreation from replaying a tap that already ran. */
+    private fun openFromWidget(i: Intent) {
+        if (widgetOpened || !i.getBooleanExtra(UpcomingWidget.OPEN_UPCOMING, false)) return
+        widgetOpened = true
+        i.removeExtra(UpcomingWidget.OPEN_UPCOMING)
+        val uid = i.getStringExtra(UpcomingWidget.OPEN_ITEM)
+        i.removeExtra(UpcomingWidget.OPEN_ITEM)
+        val arg = if (uid == null) "null" else JSONObject.quote(uid)
+        web.evaluateJavascript("(function(){if(!window.nullspaceOpen)return false;nullspaceOpen($arg);return true})()") { ran ->
+            if (ran != "true") {
+                // A renderer reload has started; onPageFinished will try the same tap again.
+                pageReady = false
+                widgetOpened = false
+            }
+        }
+    }
+
+    private fun mainPage(url: String): Boolean {
+        val u = Uri.parse(url)
+        return u.host == "appassets.androidplatform.net" && u.path == "/web/index.html"
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("widget_opened", widgetOpened)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
