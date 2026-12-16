@@ -6,61 +6,33 @@
     android:background="@drawable/widget_background"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="12dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="18dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_heading"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fontFamily="@font/inter_medium"
-            android:includeFontPadding="false"
-            android:text="Upcoming"
-            android:textColor="@color/widget_text"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/widget_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/inter_regular"
-            android:includeFontPadding="false"
-            android:text="3"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="12sp" />
-    </LinearLayout>
+    android:padding="9dp">
 
     <LinearLayout
         android:id="@+id/widget_hero"
         android:layout_width="match_parent"
-        android:layout_height="74dp"
-        android:layout_marginTop="4dp"
+        android:layout_height="wrap_content"
         android:orientation="vertical">
 
         <TextView
-            android:id="@+id/widget_hero_day"
+            android:id="@+id/widget_day"
             android:layout_width="match_parent"
-            android:layout_height="13dp"
+            android:layout_height="12dp"
             android:ellipsize="end"
             android:fontFamily="@font/inter_medium"
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="Today"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
 
         <FrameLayout
+            android:id="@+id/widget_time_box"
             android:layout_width="match_parent"
-            android:layout_height="30dp">
+            android:layout_height="32dp">
 
             <TextView
-                android:id="@+id/widget_hero_time"
+                android:id="@+id/widget_time"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:ellipsize="end"
@@ -70,10 +42,10 @@
                 android:maxLines="1"
                 android:text="15:00"
                 android:textColor="@color/widget_accent"
-                android:textSize="28sp" />
+                android:textSize="26sp" />
 
             <ImageView
-                android:id="@+id/widget_hero_time_font"
+                android:id="@+id/widget_time_font"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@null"
@@ -82,86 +54,52 @@
         </FrameLayout>
 
         <TextView
-            android:id="@+id/widget_hero_title"
+            android:id="@+id/widget_title"
             android:layout_width="match_parent"
-            android:layout_height="31dp"
-            android:layout_weight="0"
+            android:layout_height="20dp"
             android:ellipsize="end"
             android:fontFamily="@font/inter_medium"
             android:gravity="center_vertical"
             android:includeFontPadding="false"
-            android:maxLines="2"
+            android:maxLines="1"
             android:text="Call the dentist"
             android:textColor="@color/widget_text"
-            android:textSize="13sp" />
+            android:textSize="16sp" />
     </LinearLayout>
 
-    <LinearLayout
-        android:id="@+id/widget_row_2"
-        android:layout_width="match_parent"
+    <FrameLayout
+        android:layout_width="1dp"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/widget_next"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
 
         <TextView
-            android:id="@+id/widget_time_2"
-            android:layout_width="68dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
+            android:id="@+id/widget_next_time"
+            android:layout_width="match_parent"
+            android:layout_height="12dp"
+            android:ellipsize="end"
             android:fontFamily="@font/inter_regular"
             android:includeFontPadding="false"
-            android:lineSpacingExtra="2dp"
-            android:maxLines="2"
-            android:text="Tomorrow\n09:00"
+            android:maxLines="1"
+            android:text="Tomorrow 09:00"
             android:textColor="@color/widget_text_secondary"
             android:textSize="10sp" />
 
         <TextView
-            android:id="@+id/widget_title_2"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:id="@+id/widget_next_title"
+            android:layout_width="match_parent"
+            android:layout_height="15dp"
             android:ellipsize="end"
             android:fontFamily="@font/inter_regular"
+            android:gravity="center_vertical"
             android:includeFontPadding="false"
-            android:maxLines="2"
+            android:maxLines="1"
             android:text="Put the bins out"
-            android:textColor="@color/widget_text"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/widget_row_3"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widget_time_3"
-            android:layout_width="68dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="8dp"
-            android:fontFamily="@font/inter_regular"
-            android:includeFontPadding="false"
-            android:lineSpacingExtra="2dp"
-            android:maxLines="2"
-            android:text="Fri\nAll day"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="10sp" />
-
-        <TextView
-            android:id="@+id/widget_title_3"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="@font/inter_regular"
-            android:includeFontPadding="false"
-            android:maxLines="2"
-            android:text="Hand in the essay"
             android:textColor="@color/widget_text"
             android:textSize="12sp" />
     </LinearLayout>

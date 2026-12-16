@@ -23,7 +23,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** The 2x2 home-screen card. It reads the same on-device Store as the app; no sync or network
- *  work happens here. Three upcoming tasks fit at its default size, with taps opening the sheet. */
+ *  work happens here. The next task leads and one more sits at the bottom. */
 class UpcomingWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = updateAll(ctx)
 
@@ -65,136 +65,119 @@ class UpcomingWidget : AppWidgetProvider() {
             val app = ctx.applicationContext
             Store.init(app)
             val manager = AppWidgetManager.getInstance(app)
-            val component = ComponentName(app, UpcomingWidget::class.java)
-            val ids = manager.getAppWidgetIds(component)
+            val ids = manager.getAppWidgetIds(ComponentName(app, UpcomingWidget::class.java))
             if (ids.isEmpty()) return
             val now = System.currentTimeMillis()
             val entries = Upcoming.entries(Store.all("item"), Store.all("place"), now)
-            val views = views(app, entries, entries.size, now)
-            for (id in ids) manager.updateAppWidget(id, views)
+            for (id in ids) {
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, width)
+                val size = minOf(width, height).takeIf { it > 0 } ?: 110
+                manager.updateAppWidget(id, views(app, entries, now, size))
+            }
             scheduleTick(app, entries, now)
         }
 
         internal fun views(
             ctx: Context,
             entries: List<Upcoming.Entry>,
-            total: Int,
             nowMs: Long = System.currentTimeMillis(),
+            sizeDp: Int = 110,
             zone: ZoneId = ZoneId.systemDefault(),
         ): RemoteViews {
             val out = RemoteViews(ctx.packageName, R.layout.widget_upcoming)
+            val compact = sizeDp < 140
+            if (!compact) sizeForLauncher(out)
             val primary = ContextCompat.getColor(ctx, R.color.widget_text)
             val secondary = ContextCompat.getColor(ctx, R.color.widget_text_secondary)
             val accent = ContextCompat.getColor(ctx, R.color.widget_accent)
             out.setOnClickPendingIntent(R.id.widget_root, activityIntent(ctx, null))
-            out.setTextColor(R.id.widget_hero_time, accent)
 
             if (entries.isEmpty()) {
-                out.setTextViewText(R.id.widget_count, "")
-                out.setContentDescription(R.id.widget_count, "")
-                out.setTextViewText(R.id.widget_hero_day, "")
-                heroTime(out, ctx, "All clear", accent)
-                out.setTextViewText(R.id.widget_hero_title, "Nothing scheduled")
-                out.setTextColor(R.id.widget_hero_title, secondary)
+                out.setTextViewText(R.id.widget_day, "")
+                displayTime(out, ctx, "All clear", accent, compact)
+                out.setTextViewText(R.id.widget_title, "Nothing scheduled")
+                out.setTextColor(R.id.widget_title, secondary)
                 out.setContentDescription(R.id.widget_hero, "Nothing scheduled. Open Nullspace.")
-                out.setViewVisibility(R.id.widget_row_2, View.GONE)
-                out.setViewVisibility(R.id.widget_row_3, View.GONE)
+                out.setViewVisibility(R.id.widget_next, View.GONE)
                 return out
             }
 
-            out.setTextViewText(R.id.widget_count, total.toString())
-            out.setContentDescription(R.id.widget_count, "$total scheduled ${if (total == 1) "task" else "tasks"}")
-            out.setTextColor(R.id.widget_hero_title, primary)
-            bind(out, R.id.widget_hero, R.id.widget_hero_day, R.id.widget_hero_title,
-                entries.first(), secondary, accent, nowMs, zone, ctx)
-            bindRow(out, 2, entries.getOrNull(1), secondary, nowMs, zone, ctx)
-            bindRow(out, 3, entries.getOrNull(2), secondary, nowMs, zone, ctx)
-            return out
-        }
+            out.setTextColor(R.id.widget_title, primary)
+            val first = entries.first()
+            val p = Upcoming.presentation(first, nowMs, zone)
+            val day = if (first.moment == null && !first.placeSet) "Place not set" else p.day
+            val time = if (first.moment == null) first.place ?: "a place" else p.time
+            out.setTextViewText(R.id.widget_day, day)
+            displayTime(out, ctx, time, accent, compact)
+            out.setTextViewText(R.id.widget_title, first.title)
+            out.setContentDescription(R.id.widget_hero, "${first.title}, $day $time")
+            out.setOnClickPendingIntent(R.id.widget_hero, activityIntent(ctx, first.uid))
 
-        private fun bindRow(
-            out: RemoteViews,
-            number: Int,
-            entry: Upcoming.Entry?,
-            secondary: Int,
-            nowMs: Long,
-            zone: ZoneId,
-            ctx: Context,
-        ) {
-            val row = rowId(number, "row")
-            val time = rowId(number, "time")
-            val title = rowId(number, "title")
-            if (entry == null) {
-                out.setViewVisibility(row, View.GONE)
-                return
+            val next = entries.getOrNull(1)
+            if (next == null) {
+                out.setViewVisibility(R.id.widget_next, View.GONE)
+            } else {
+                val np = Upcoming.presentation(next, nowMs, zone)
+                out.setViewVisibility(R.id.widget_next, View.VISIBLE)
+                out.setTextViewText(R.id.widget_next_time, "${np.day} ${np.time}")
+                out.setTextViewText(R.id.widget_next_title, next.title)
+                out.setContentDescription(R.id.widget_next, "${next.title}, ${np.day} ${np.time}")
+                out.setOnClickPendingIntent(R.id.widget_next, activityIntent(ctx, next.uid))
             }
-            out.setViewVisibility(row, View.VISIBLE)
-            val p = Upcoming.presentation(entry, nowMs, zone)
-            out.setTextViewText(time, "${p.day}\n${p.time}")
-            out.setTextColor(time, secondary)
-            out.setTextViewText(title, entry.title)
-            out.setContentDescription(row, "${entry.title}, ${p.day} ${p.time}")
-            out.setOnClickPendingIntent(row, activityIntent(ctx, entry.uid))
-        }
-
-        private fun bind(
-            out: RemoteViews,
-            row: Int,
-            dayId: Int,
-            titleId: Int,
-            entry: Upcoming.Entry,
-            secondary: Int,
-            accent: Int,
-            nowMs: Long,
-            zone: ZoneId,
-            ctx: Context,
-        ) {
-            val p = Upcoming.presentation(entry, nowMs, zone)
-            out.setTextViewText(dayId, p.day)
-            out.setTextColor(dayId, secondary)
-            heroTime(out, ctx, p.time, accent)
-            out.setTextViewText(titleId, entry.title)
-            out.setContentDescription(row, "${entry.title}, ${p.day} ${p.time}")
-            out.setOnClickPendingIntent(row, activityIntent(ctx, entry.uid))
+            return out
         }
 
         /** RemoteViews has no public custom-font text API. Draw only the display time with the
          *  cached Ndot font when available; the regular TextView remains the fallback. */
-        private fun heroTime(out: RemoteViews, ctx: Context, text: String, color: Int) {
-            out.setTextViewText(R.id.widget_hero_time, text)
+        private fun displayTime(out: RemoteViews, ctx: Context, text: String, color: Int, compact: Boolean) {
+            out.setTextViewText(R.id.widget_time, text)
+            val textSize = if (text.length > 7) (if (compact) 20f else 24f) else (if (compact) 26f else 34f)
+            out.setTextViewTextSize(R.id.widget_time, TypedValue.COMPLEX_UNIT_SP, textSize)
             val typeface = ndot(ctx)
             if (typeface == null) {
-                out.setViewVisibility(R.id.widget_hero_time, View.VISIBLE)
-                out.setViewVisibility(R.id.widget_hero_time_font, View.GONE)
+                out.setViewVisibility(R.id.widget_time, View.VISIBLE)
+                out.setViewVisibility(R.id.widget_time_font, View.GONE)
                 return
             }
             val density = ctx.resources.displayMetrics.density
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.typeface = typeface
                 this.color = color
-                this.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 28f, ctx.resources.displayMetrics)
+                this.textSize = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_SP, textSize, ctx.resources.displayMetrics,
+                )
             }
-            val maxWidth = (152 * density).toInt().coerceAtLeast(1)
+            val maxWidth = ((if (compact) 92 else 130) * density).toInt().coerceAtLeast(1)
             val width = maxOf(1, minOf(maxWidth, Math.ceil(paint.measureText(text).toDouble()).toInt()))
-            val height = (30 * density).toInt().coerceAtLeast(1)
+            val height = ((if (compact) 32 else 40) * density).toInt().coerceAtLeast(1)
             if (paint.measureText(text) > width) paint.textScaleX = width / paint.measureText(text)
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val baseline = height / 2f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
             Canvas(bmp).drawText(text, 0f, baseline, paint)
-            out.setImageViewBitmap(R.id.widget_hero_time_font, bmp)
-            out.setViewVisibility(R.id.widget_hero_time, View.GONE)
-            out.setViewVisibility(R.id.widget_hero_time_font, View.VISIBLE)
+            out.setImageViewBitmap(R.id.widget_time_font, bmp)
+            out.setViewVisibility(R.id.widget_time, View.GONE)
+            out.setViewVisibility(R.id.widget_time_font, View.VISIBLE)
         }
 
-        private fun rowId(number: Int, part: String): Int = when ("${part}_$number") {
-            "row_2" -> R.id.widget_row_2
-            "row_3" -> R.id.widget_row_3
-            "time_2" -> R.id.widget_time_2
-            "time_3" -> R.id.widget_time_3
-            "title_2" -> R.id.widget_title_2
-            "title_3" -> R.id.widget_title_3
-            else -> error("Unknown widget row")
+        /** Nothing lays a 2x2 out around 158–177dp even though the provider metadata is 110dp.
+         *  Spend that room on the next event instead of shrinking the same layout into dead space. */
+        private fun sizeForLauncher(out: RemoteViews) {
+            out.setViewPadding(R.id.widget_root, dp(out, 14), dp(out, 14), dp(out, 14), dp(out, 14))
+            out.setViewLayoutHeight(R.id.widget_day, 14f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_time_box, 40f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_title, 24f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_next_time, 14f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_next_title, 19f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setTextViewTextSize(R.id.widget_day, TypedValue.COMPLEX_UNIT_SP, 11f)
+            out.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f)
+            out.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, 11f)
+            out.setTextViewTextSize(R.id.widget_next_title, TypedValue.COMPLEX_UNIT_SP, 14f)
         }
+
+        private fun dp(out: RemoteViews, value: Int): Int =
+            (value * android.content.res.Resources.getSystem().displayMetrics.density).toInt()
 
         private fun ndot(ctx: Context): Typeface? = try {
             File(ctx.filesDir, "fonts/ndot55.otf").takeIf { it.length() > 0 }?.let(Typeface::createFromFile)

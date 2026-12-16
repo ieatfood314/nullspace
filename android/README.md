@@ -76,7 +76,7 @@ To undo, `pm enable` the two apps and set both settings back to `0` and `1`.
 
 ## Home-screen widget
 
-The 2×2 **Upcoming** widget shows the next three dated tasks and place reminders from the
+The 2×2 **Upcoming** widget shows the next two dated tasks and place reminders from the
 phone's own store, including late and all-day tasks. It works offline, follows the launcher's
 light or dark theme, and uses no extra network traffic. Tap a task to open its sheet, or the
 widget's background to open Upcoming. Add it from the launcher's widget picker under Nullspace.

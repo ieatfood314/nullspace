@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -18,14 +19,28 @@ import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToInt
 
-/** Inflates the real RemoteViews at its 2x2 size, in both launcher themes. Screenshots land in
- *  Gradle's additional test output, without opening a window on anyone's desktop. */
+/** Inflates the real RemoteViews at the generic 2x2 minimum and Nothing Launcher's roughly
+ *  158dp rendered 2x2 canvas. No windows are opened on anyone's desktop. */
 @RunWith(AndroidJUnit4::class)
 class UpcomingWidgetTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
 
-    @Test fun cardRendersInDarkAndLightModes() {
+    @Test fun providerIsRegisteredAsATrueTwoByTwoWidget() {
+        val ctx = inst.targetContext
+        val info = AppWidgetManager.getInstance(ctx).installedProviders.first { it.provider.packageName == ctx.packageName }
+        assertEquals(2, info.targetCellWidth)
+        assertEquals(2, info.targetCellHeight)
+        assertEquals(dp(110), info.minWidth)
+        assertEquals(dp(110), info.minHeight)
+        assertEquals(dp(110), info.minResizeWidth)
+        assertEquals(dp(110), info.minResizeHeight)
+        assertEquals(R.layout.widget_upcoming, info.initialLayout)
+        assertEquals(R.layout.widget_upcoming, info.previewLayout)
+    }
+
+    @Test fun cardRendersAtBothTwoByTwoCanvasSizes() {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val now = today.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
@@ -35,49 +50,52 @@ class UpcomingWidgetTest {
             Upcoming.Entry("bins", "Put the bins out", Upcoming.Moment(at(1, LocalTime.of(9, 0)), 1, false), null, false, false, 0, 0),
             Upcoming.Entry("essay", "Hand in the essay", Upcoming.Moment(at(2, LocalTime.MAX), 2, true), null, false, false, 0, 0),
         )
-        render("widget-dark", Configuration.UI_MODE_NIGHT_YES, entries, now) { view ->
-            assertEquals("Call the dentist", view.findViewById<TextView>(R.id.widget_hero_title).text)
-            assertEquals("3", view.findViewById<TextView>(R.id.widget_count).text)
-            for (rowId in listOf(R.id.widget_row_2, R.id.widget_row_3)) {
-                val row = view.findViewById<ViewGroup>(rowId)
-                for (i in 0 until row.childCount) {
-                    val child = row.getChildAt(i)
-                    assertTrue("${resourcesName(child.id)} is clipped", child.top + child.height <= row.height)
-                    if (child is TextView) {
-                        val lastLine = child.lineCount - 1
-                        assertTrue("${resourcesName(child.id)} clips its text", child.layout.getLineBottom(lastLine) <= child.height)
-                    }
-                }
-            }
+        render("widget-dark-110", Configuration.UI_MODE_NIGHT_YES, 110, entries, now) { view ->
+            assertEquals("Call the dentist", view.findViewById<TextView>(R.id.widget_title).text)
+            assertEquals("Tomorrow 09:00", view.findViewById<TextView>(R.id.widget_next_time).text)
+            assertFits(view)
         }
-        render("widget-light", Configuration.UI_MODE_NIGHT_NO, entries, now)
-    }
-
-    @Test fun providerIsRegisteredAsATwoByTwoWidget() {
-        val ctx = inst.targetContext
-        val info = AppWidgetManager.getInstance(ctx).installedProviders.first { it.provider.packageName == ctx.packageName }
-        assertEquals(2, info.targetCellWidth)
-        assertEquals(2, info.targetCellHeight)
-        assertEquals(R.layout.widget_upcoming, info.initialLayout)
-        assertEquals(R.layout.widget_upcoming, info.previewLayout)
+        render("widget-dark-158", Configuration.UI_MODE_NIGHT_YES, 158, entries, now) { assertFits(it) }
+        render("widget-light-158", Configuration.UI_MODE_NIGHT_NO, 158, entries, now) { assertFits(it) }
     }
 
     @Test fun emptyCardIsCompactAndClear() {
-        render("widget-empty", Configuration.UI_MODE_NIGHT_YES, emptyList(), System.currentTimeMillis()) { view ->
-            assertEquals("All clear", view.findViewById<TextView>(R.id.widget_hero_time).text)
-            assertEquals(View.GONE, view.findViewById<View>(R.id.widget_row_2).visibility)
-            assertEquals(View.GONE, view.findViewById<View>(R.id.widget_row_3).visibility)
+        render("widget-empty-110", Configuration.UI_MODE_NIGHT_YES, 110, emptyList(), System.currentTimeMillis()) { view ->
+            assertEquals("All clear", view.findViewById<TextView>(R.id.widget_time).text)
+            assertEquals(View.GONE, view.findViewById<View>(R.id.widget_next).visibility)
+            assertFits(view)
         }
     }
 
-    private fun resourcesName(id: Int): String = inst.targetContext.resources.getResourceEntryName(id)
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), inst.targetContext.resources.displayMetrics,
+    ).roundToInt()
+
+    /** Parent bounds alone miss clipped glyphs, so check each text layout's final line too. */
+    private fun assertFits(view: View) {
+        if (view is TextView && view.visibility == View.VISIBLE && view.text.isNotEmpty()) {
+            assertTrue("${name(view)} clips its text: lineBottom=${view.layout.getLineBottom(view.lineCount - 1)}, height=${view.height}",
+                view.layout.getLineBottom(view.lineCount - 1) <= view.height)
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val child = view.getChildAt(i)
+                if (child.visibility == View.GONE) continue
+                assertTrue("${name(child)} is clipped by its parent", child.top + child.height <= view.height)
+                assertFits(child)
+            }
+        }
+    }
+
+    private fun name(view: View): String = runCatching { inst.targetContext.resources.getResourceEntryName(view.id) }.getOrDefault("view")
 
     private fun render(
         name: String,
         night: Int,
+        sizeDp: Int,
         entries: List<Upcoming.Entry>,
         now: Long,
-        inspect: (View) -> Unit = {},
+        inspect: (View) -> Unit,
     ) {
         val base = inst.targetContext
         val config = Configuration(base.resources.configuration).apply {
@@ -87,16 +105,20 @@ class UpcomingWidgetTest {
         val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         inst.runOnMainSync {
             val parent = FrameLayout(ctx)
-            val view = UpcomingWidget.views(ctx, entries, entries.size, now).apply(ctx, parent)
+            // Optional real Ndot for visual runs; never bundled in the public app or tests.
+            File("/data/local/tmp/nullspace-ndot55.otf").takeIf { it.exists() }?.let { source ->
+                val dest = File(ctx.filesDir, "fonts/ndot55.otf")
+                dest.parentFile?.mkdirs()
+                source.copyTo(dest, overwrite = true)
+            }
+            val view = UpcomingWidget.views(ctx, entries, now, sizeDp).apply(ctx, parent)
             parent.addView(view)
-            val density = ctx.resources.displayMetrics.density
-            val width = (180 * density).toInt()
-            val height = (180 * density).toInt()
-            parent.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-            parent.layout(0, 0, width, height)
+            val size = dp(sizeDp)
+            parent.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY))
+            parent.layout(0, 0, size, size)
             inspect(view)
             if (dir != null) {
-                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
                 parent.draw(Canvas(bmp))
                 File(dir).mkdirs()
                 File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
