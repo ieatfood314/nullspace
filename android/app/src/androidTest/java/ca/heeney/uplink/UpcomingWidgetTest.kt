@@ -16,9 +16,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
 /** Inflates the real RemoteViews at the generic 2x2 minimum and Nothing Launcher's roughly
@@ -57,6 +60,48 @@ class UpcomingWidgetTest {
         }
         render("widget-dark-158", Configuration.UI_MODE_NIGHT_YES, 158, entries, now) { assertFits(it) }
         render("widget-light-158", Configuration.UI_MODE_NIGHT_NO, 158, entries, now) { assertFits(it) }
+    }
+
+    @Test fun fontIsFetchedWhenItsCacheIsEmpty() {
+        val ctx = inst.targetContext
+        val cached = File(ctx.filesDir, "fonts/ndot55.otf")
+        cached.delete()
+        val font = ctx.resources.openRawResource(R.font.inter_regular).use { it.readBytes() }
+        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+        val serving = thread(isDaemon = true) {
+            try {
+                server.accept().use { socket ->
+                    val input = socket.getInputStream().bufferedReader()
+                    while (input.readLine()?.isNotEmpty() == true) Unit
+                    val out = socket.getOutputStream()
+                    out.write("HTTP/1.1 200 OK\r\nContent-Length: ${font.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.write(font)
+                    out.flush()
+                }
+            } catch (_: Exception) {
+            } finally {
+                server.close()
+            }
+        }
+        val previousHub = Prefs.hubUrl
+        try {
+            Prefs.hubUrl = "http://127.0.0.1:${server.localPort}"
+            UpcomingWidget.refreshNdot(ctx)
+            val deadline = System.currentTimeMillis() + 5000
+            while (cached.length() != font.size.toLong() && System.currentTimeMillis() < deadline) Thread.sleep(50)
+            assertTrue("the widget did not fetch its font", cached.length() == font.size.toLong())
+            val entry = Upcoming.Entry("next", "Next task", Upcoming.Moment(System.currentTimeMillis() + 3600000, 0, false), null, false, false, 0, 0)
+            inst.runOnMainSync {
+                val parent = FrameLayout(ctx)
+                val view = UpcomingWidget.views(ctx, listOf(entry), sizeDp = 158).apply(ctx, parent)
+                assertEquals(View.VISIBLE, view.findViewById<View>(R.id.widget_time_font).visibility)
+            }
+        } finally {
+            Prefs.hubUrl = previousHub
+            server.close()
+            serving.join(1000)
+            cached.delete()
+        }
     }
 
     @Test fun emptyCardIsCompactAndClear() {

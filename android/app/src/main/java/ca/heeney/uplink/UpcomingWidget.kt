@@ -21,6 +21,8 @@ import androidx.core.content.ContextCompat
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** The 2x2 home-screen card. It reads the same on-device Store as the app; no sync or network
  *  work happens here. The next task leads and one more sits at the bottom. */
@@ -45,6 +47,8 @@ class UpcomingWidget : AppWidgetProvider() {
         private const val TICK = "ca.heeney.uplink.WIDGET_TICK"
         private val CLOCK_ACTIONS = setOf(TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_LOCALE_CHANGED)
         private val main = Handler(Looper.getMainLooper())
+        private val fontIo = Executors.newSingleThreadExecutor { r -> Thread(r, "widget-font") }
+        private val fontFetching = AtomicBoolean(false)
         private var pending: Runnable? = null
 
         /** Coalesce a hub sync's many record merges into one launcher update. */
@@ -67,6 +71,7 @@ class UpcomingWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(app)
             val ids = manager.getAppWidgetIds(ComponentName(app, UpcomingWidget::class.java))
             if (ids.isEmpty()) return
+            refreshNdot(app)
             val now = System.currentTimeMillis()
             val entries = Upcoming.entries(Store.all("item"), Store.all("place"), now)
             for (id in ids) {
@@ -151,7 +156,7 @@ class UpcomingWidget : AppWidgetProvider() {
             }
             val maxWidth = ((if (compact) 92 else 130) * density).toInt().coerceAtLeast(1)
             val width = maxOf(1, minOf(maxWidth, Math.ceil(paint.measureText(text).toDouble()).toInt()))
-            val height = ((if (compact) 32 else 40) * density).toInt().coerceAtLeast(1)
+            val height = ((if (compact) 32 else 42) * density).toInt().coerceAtLeast(1)
             if (paint.measureText(text) > width) paint.textScaleX = width / paint.measureText(text)
             val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val baseline = height / 2f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
@@ -166,7 +171,7 @@ class UpcomingWidget : AppWidgetProvider() {
         private fun sizeForLauncher(out: RemoteViews) {
             out.setViewPadding(R.id.widget_root, dp(out, 14), dp(out, 14), dp(out, 14), dp(out, 14))
             out.setViewLayoutHeight(R.id.widget_day, 14f, TypedValue.COMPLEX_UNIT_DIP)
-            out.setViewLayoutHeight(R.id.widget_time_box, 40f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_time_box, 42f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_title, 24f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_next_time, 14f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_next_title, 19f, TypedValue.COMPLEX_UNIT_DIP)
@@ -179,8 +184,24 @@ class UpcomingWidget : AppWidgetProvider() {
         private fun dp(out: RemoteViews, value: Int): Int =
             (value * android.content.res.Resources.getSystem().displayMetrics.density).toInt()
 
+        private fun ndotFile(ctx: Context) = File(ctx.filesDir, "fonts/ndot55.otf")
+
+        /** The WebView used to be the only thing that populated this cache. Fetch the same font
+         *  from the configured hub for a widget-only install, then redraw without blocking main. */
+        internal fun refreshNdot(ctx: Context) {
+            val app = ctx.applicationContext
+            if (ndotFile(app).length() > 0 || HubSync.url() == null || !fontFetching.compareAndSet(false, true)) return
+            fontIo.execute {
+                try {
+                    if (HubSync.fetchTo(app, "fonts/ndot55.otf", ndotFile(app))) main.post { updateAll(app) }
+                } finally {
+                    fontFetching.set(false)
+                }
+            }
+        }
+
         private fun ndot(ctx: Context): Typeface? = try {
-            File(ctx.filesDir, "fonts/ndot55.otf").takeIf { it.length() > 0 }?.let(Typeface::createFromFile)
+            ndotFile(ctx).takeIf { it.length() > 0 }?.let(Typeface::createFromFile)
         } catch (_: Exception) {
             null
         }
