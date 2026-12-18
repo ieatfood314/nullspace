@@ -169,14 +169,15 @@ class UpcomingWidget : AppWidgetProvider() {
         /** Nothing lays a 2x2 out around 158–177dp even though the provider metadata is 110dp.
          *  Spend that room on the next event instead of shrinking the same layout into dead space. */
         private fun sizeForLauncher(out: RemoteViews) {
-            out.setViewPadding(R.id.widget_root, dp(out, 14), dp(out, 14), dp(out, 14), dp(out, 14))
+            out.setViewPadding(R.id.widget_root, dp(out, 12), dp(out, 12), dp(out, 12), dp(out, 12))
             out.setViewLayoutHeight(R.id.widget_day, 14f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_time_box, 42f, TypedValue.COMPLEX_UNIT_DIP)
-            out.setViewLayoutHeight(R.id.widget_title, 24f, TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.widget_title, 45f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_next_time, 14f, TypedValue.COMPLEX_UNIT_DIP)
             out.setViewLayoutHeight(R.id.widget_next_title, 19f, TypedValue.COMPLEX_UNIT_DIP)
             out.setTextViewTextSize(R.id.widget_day, TypedValue.COMPLEX_UNIT_SP, 11f)
-            out.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f)
+            out.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 17f)
+            out.setInt(R.id.widget_title, "setMaxLines", 2)
             out.setTextViewTextSize(R.id.widget_next_time, TypedValue.COMPLEX_UNIT_SP, 11f)
             out.setTextViewTextSize(R.id.widget_next_title, TypedValue.COMPLEX_UNIT_SP, 14f)
         }

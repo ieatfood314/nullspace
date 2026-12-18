@@ -49,16 +49,20 @@ class UpcomingWidgetTest {
         val now = today.atTime(LocalTime.NOON).atZone(zone).toInstant().toEpochMilli()
         fun at(days: Long, time: LocalTime) = today.plusDays(days).atTime(time).atZone(zone).toInstant().toEpochMilli()
         val entries = listOf(
-            Upcoming.Entry("dentist", "Call the dentist", Upcoming.Moment(at(0, LocalTime.of(15, 0)), 0, false), null, false, false, 0, 0),
+            Upcoming.Entry("dentist", "Call the dentist tomorrow morning", Upcoming.Moment(at(0, LocalTime.of(15, 0)), 0, false), null, false, false, 0, 0),
             Upcoming.Entry("bins", "Put the bins out", Upcoming.Moment(at(1, LocalTime.of(9, 0)), 1, false), null, false, false, 0, 0),
             Upcoming.Entry("essay", "Hand in the essay", Upcoming.Moment(at(2, LocalTime.MAX), 2, true), null, false, false, 0, 0),
         )
         render("widget-dark-110", Configuration.UI_MODE_NIGHT_YES, 110, entries, now) { view ->
-            assertEquals("Call the dentist", view.findViewById<TextView>(R.id.widget_title).text)
+            assertEquals("Call the dentist tomorrow morning", view.findViewById<TextView>(R.id.widget_title).text)
+            assertEquals(1, view.findViewById<TextView>(R.id.widget_title).lineCount)
             assertEquals("Tomorrow 09:00", view.findViewById<TextView>(R.id.widget_next_time).text)
             assertFits(view)
         }
-        render("widget-dark-158", Configuration.UI_MODE_NIGHT_YES, 158, entries, now) { assertFits(it) }
+        render("widget-dark-158", Configuration.UI_MODE_NIGHT_YES, 158, entries, now) { view ->
+            assertEquals(2, view.findViewById<TextView>(R.id.widget_title).lineCount)
+            assertFits(view)
+        }
         render("widget-light-158", Configuration.UI_MODE_NIGHT_NO, 158, entries, now) { assertFits(it) }
     }
 
